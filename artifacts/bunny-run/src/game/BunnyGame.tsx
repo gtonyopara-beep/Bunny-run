@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import * as THREE from "three";
 
 type GameState = "loading" | "menu" | "playing" | "gameover" | "webgl_error";
+type Difficulty = "easy" | "normal" | "hard";
 
 interface GameStats {
   score: number;
@@ -9,11 +10,28 @@ interface GameStats {
   highScore: number;
 }
 
+interface DifficultyConfig {
+  startSpeed: number;
+  maxExtraSpeed: number;
+  rampFrames: number;
+  obstacleMin: number;
+  obstacleStart: number;
+  coinMin: number;
+  coinStart: number;
+}
+
+const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
+  easy:   { startSpeed: 0.12, maxExtraSpeed: 0.12, rampFrames: 6000, obstacleStart: 1.8, obstacleMin: 1.2, coinStart: 1.4, coinMin: 1.0 },
+  normal: { startSpeed: 0.18, maxExtraSpeed: 0.20, rampFrames: 4000, obstacleStart: 1.4, obstacleMin: 0.9, coinStart: 1.1, coinMin: 0.75 },
+  hard:   { startSpeed: 0.26, maxExtraSpeed: 0.26, rampFrames: 2500, obstacleStart: 1.1, obstacleMin: 0.6, coinStart: 0.9, coinMin: 0.6 },
+};
+
 export default function BunnyGame() {
   const mountRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<ReturnType<typeof createEngine> | null>(null);
   const [gameState, setGameState] = useState<GameState>("loading");
   const [stats, setStats] = useState<GameStats>({ score: 0, coins: 0, highScore: 0 });
+  const [difficulty, setDifficulty] = useState<Difficulty>("normal");
 
   const onStats = useCallback((score: number, coins: number) => {
     setStats(prev => ({ score, coins, highScore: Math.max(prev.highScore, score) }));
@@ -58,7 +76,7 @@ export default function BunnyGame() {
   }, [gameState]);
 
   const handleStart = () => {
-    engineRef.current?.reset();
+    engineRef.current?.reset(DIFFICULTY_CONFIGS[difficulty]);
     setStats(s => ({ ...s, score: 0, coins: 0 }));
     setGameState("playing");
     setTimeout(() => engineRef.current?.resume(), 10);
@@ -88,17 +106,48 @@ export default function BunnyGame() {
       {/* MENU */}
       {gameState === "menu" && (
         <div style={overlay("radial-gradient(ellipse at 50% 40%,#ffb6d9 0%,#ffd6ea 45%,#fff0f8 100%)")}>
-          <div style={{ textAlign: "center", padding: "0 24px" }}>
+          <div style={{ textAlign: "center", padding: "0 24px", minWidth: 300 }}>
             <div style={{ fontSize: 88, animation: "bunnyBounce 1.2s ease-in-out infinite alternate" }}>🐰</div>
             <h1 style={{ fontSize: 48, fontWeight: 900, color: "#b5387a", margin: "12px 0 4px", textShadow: "0 3px 12px rgba(181,56,122,0.25)" }}>Bunny Run</h1>
-            <p style={{ color: "#d47aaa", fontSize: 15, margin: "0 0 28px" }}>3D endless runner · collect coins · dodge obstacles!</p>
+            <p style={{ color: "#d47aaa", fontSize: 15, margin: "0 0 20px" }}>3D endless runner · collect coins · dodge obstacles!</p>
+
+            {/* Difficulty selector */}
+            <div style={{ marginBottom: 22 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#c8799e", letterSpacing: 1, textTransform: "uppercase", marginBottom: 10 }}>Difficulty</div>
+              <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                {(["easy", "normal", "hard"] as Difficulty[]).map(d => {
+                  const meta = { easy: { label: "🌸 Easy", desc: "Relaxed pace" }, normal: { label: "⭐ Normal", desc: "Balanced fun" }, hard: { label: "🔥 Hard", desc: "Full speed" } }[d];
+                  const active = difficulty === d;
+                  return (
+                    <button
+                      key={d}
+                      onClick={() => setDifficulty(d)}
+                      style={{
+                        flex: 1, padding: "10px 6px", border: "none", borderRadius: 16, cursor: "pointer",
+                        background: active ? "linear-gradient(135deg,#ff69b4,#b5387a)" : "rgba(255,255,255,0.75)",
+                        color: active ? "white" : "#b5387a",
+                        fontWeight: 800, fontSize: 13,
+                        boxShadow: active ? "0 4px 16px rgba(181,56,122,0.35)" : "0 2px 8px rgba(181,56,122,0.10)",
+                        transform: active ? "scale(1.06)" : "scale(1)",
+                        transition: "all 0.18s ease",
+                        outline: active ? "2.5px solid rgba(255,255,255,0.6)" : "none",
+                      }}
+                    >
+                      <div>{meta.label}</div>
+                      <div style={{ fontSize: 10, opacity: 0.8, marginTop: 2, fontWeight: 600 }}>{meta.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {stats.highScore > 0 && (
-              <div style={{ background: "rgba(255,105,180,0.13)", border: "1.5px solid rgba(255,105,180,0.25)", borderRadius: 14, padding: "7px 22px", marginBottom: 22, display: "inline-block", color: "#b5387a", fontSize: 14, fontWeight: 700 }}>
+              <div style={{ background: "rgba(255,105,180,0.13)", border: "1.5px solid rgba(255,105,180,0.25)", borderRadius: 14, padding: "7px 22px", marginBottom: 18, display: "inline-block", color: "#b5387a", fontSize: 14, fontWeight: 700 }}>
                 🏆 Best: {stats.highScore}
               </div>
             )}
             <button onClick={handleStart} style={primaryBtn}>▶ Play</button>
-            <div style={{ marginTop: 28, color: "#c8799e", fontSize: 13, lineHeight: 2.1 }}>
+            <div style={{ marginTop: 22, color: "#c8799e", fontSize: 13, lineHeight: 2.1 }}>
               <div>⬅ ➡ / A D — switch lanes</div>
               <div>⬆ Space / W — jump</div>
               <div>📱 Tap buttons below on mobile</div>
@@ -228,6 +277,7 @@ function createEngine(
   let jumpVY = 0;
   let frame = 0;
   let speed = 0.18;
+  let cfg: DifficultyConfig = DIFFICULTY_CONFIGS.normal;
 
   const LANES = [-2.2, 0, 2.2];
   const obstacles: THREE.Group[] = [];
@@ -521,7 +571,7 @@ function createEngine(
 
     if (running) {
       frame++;
-      speed = 0.18 + Math.min(frame / 4000, 0.20);
+      speed = cfg.startSpeed + Math.min(frame / cfg.rampFrames, cfg.maxExtraSpeed);
 
       // Move obstacles
       for (let i = obstacles.length - 1; i >= 0; i--) {
@@ -581,8 +631,8 @@ function createEngine(
       // Spawn
       obstacleTimer -= dt;
       coinTimer -= dt;
-      const oInt = Math.max(0.9, 1.4 - frame / 4000);
-      const cInt = Math.max(0.75, 1.1 - frame / 6000);
+      const oInt = Math.max(cfg.obstacleMin, cfg.obstacleStart - frame / 4000);
+      const cInt = Math.max(cfg.coinMin, cfg.coinStart - frame / 6000);
       if (obstacleTimer <= 0) {
         obstacles.push(makeObstacle(Math.floor(Math.random() * 3)));
         obstacleTimer = oInt;
@@ -604,8 +654,9 @@ function createEngine(
 
   loop();
 
-  function reset() {
-    score = 0; coinCount = 0; frame = 0; speed = 0.18;
+  function reset(config: DifficultyConfig = DIFFICULTY_CONFIGS.normal) {
+    cfg = config;
+    score = 0; coinCount = 0; frame = 0; speed = cfg.startSpeed;
     lane = 1; targetLaneX = LANES[1];
     isJumping = false; jumpVY = 0;
     obstacleTimer = 0; coinTimer = 0;
