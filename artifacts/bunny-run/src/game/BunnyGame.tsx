@@ -21,9 +21,9 @@ interface DifficultyConfig {
 }
 
 const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
-  easy:   { startSpeed: 0.12, maxExtraSpeed: 0.12, rampFrames: 6000, obstacleStart: 1.8, obstacleMin: 1.2, coinStart: 1.4, coinMin: 1.0 },
-  normal: { startSpeed: 0.18, maxExtraSpeed: 0.20, rampFrames: 4000, obstacleStart: 1.4, obstacleMin: 0.9, coinStart: 1.1, coinMin: 0.75 },
-  hard:   { startSpeed: 0.26, maxExtraSpeed: 0.26, rampFrames: 2500, obstacleStart: 1.1, obstacleMin: 0.6, coinStart: 0.9, coinMin: 0.6 },
+  easy:   { startSpeed: 0.12, maxExtraSpeed: 0.12, rampFrames: 6000, obstacleStart: 1.5, obstacleMin: 1.0, coinStart: 1.4, coinMin: 1.0 },
+  normal: { startSpeed: 0.18, maxExtraSpeed: 0.20, rampFrames: 4000, obstacleStart: 1.2, obstacleMin: 0.75, coinStart: 1.1, coinMin: 0.75 },
+  hard:   { startSpeed: 0.26, maxExtraSpeed: 0.26, rampFrames: 2500, obstacleStart: 0.95, obstacleMin: 0.52, coinStart: 0.9, coinMin: 0.6 },
 };
 
 export default function BunnyGame() {
