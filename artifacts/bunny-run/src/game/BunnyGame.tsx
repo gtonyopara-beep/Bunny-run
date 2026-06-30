@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import * as THREE from "three";
 
-type GameState = "loading" | "menu" | "playing" | "gameover";
+type GameState = "loading" | "menu" | "playing" | "gameover" | "webgl_error";
 
 interface GameStats {
   score: number;
@@ -9,49 +10,31 @@ interface GameStats {
 }
 
 export default function BunnyGame() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const mountRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<ReturnType<typeof createEngine> | null>(null);
   const [gameState, setGameState] = useState<GameState>("loading");
   const [stats, setStats] = useState<GameStats>({ score: 0, coins: 0, highScore: 0 });
-  const highScoreRef = useRef(0);
 
   const onStats = useCallback((score: number, coins: number) => {
-    setStats(prev => {
-      const newHigh = Math.max(prev.highScore, score);
-      highScoreRef.current = newHigh;
-      return { score, coins, highScore: newHigh };
-    });
+    setStats(prev => ({ score, coins, highScore: Math.max(prev.highScore, score) }));
   }, []);
 
-  const onGameOver = useCallback(() => {
-    setGameState("gameover");
-  }, []);
+  const onGameOver = useCallback(() => setGameState("gameover"), []);
+  const onWebGLError = useCallback(() => setGameState("webgl_error"), []);
 
-  // Load
+  // Loading → menu
   useEffect(() => {
-    const t = setTimeout(() => setGameState("menu"), 1600);
+    const t = setTimeout(() => setGameState("menu"), 1800);
     return () => clearTimeout(t);
   }, []);
 
-  // Init engine once
+  // Init engine
   useEffect(() => {
-    if (!canvasRef.current) return;
-    const engine = createEngine(canvasRef.current, onStats, onGameOver);
+    if (!mountRef.current) return;
+    const engine = createEngine(mountRef.current, onStats, onGameOver, onWebGLError);
     engineRef.current = engine;
     return () => engine.destroy();
-  }, [onStats, onGameOver]);
-
-  // Resize
-  useEffect(() => {
-    const resize = () => {
-      if (!canvasRef.current) return;
-      canvasRef.current.width = window.innerWidth;
-      canvasRef.current.height = window.innerHeight;
-    };
-    resize();
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
+  }, [onStats, onGameOver, onWebGLError]);
 
   // Keyboard
   useEffect(() => {
@@ -68,7 +51,7 @@ export default function BunnyGame() {
     return () => window.removeEventListener("keydown", onKey);
   }, [gameState]);
 
-  // Sync engine with game state
+  // Sync running state
   useEffect(() => {
     if (gameState === "playing") engineRef.current?.resume();
     else engineRef.current?.pause();
@@ -83,16 +66,16 @@ export default function BunnyGame() {
 
   return (
     <div style={{ width: "100%", height: "100vh", overflow: "hidden", position: "relative", fontFamily: "'Segoe UI', Helvetica, Arial, sans-serif" }}>
-      {/* Canvas */}
-      <canvas ref={canvasRef} style={{ display: "block", width: "100%", height: "100%" }} />
+      {/* THREE.JS MOUNT */}
+      <div ref={mountRef} style={{ width: "100%", height: "100%" }} />
 
       {/* LOADING */}
       {gameState === "loading" && (
-        <div style={overlay("linear-gradient(160deg,#ffb6d9 0%,#ffd6ea 50%,#fff0f8 100%)")}>
+        <div style={overlay("linear-gradient(160deg,#ffb6d9,#ffd6ea,#fff0f8)")}>
           <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: 80, lineHeight: 1, animation: "bunnyBounce 0.7s ease-in-out infinite alternate" }}>🐰</div>
-            <div style={{ fontSize: 32, fontWeight: 900, color: "#b5387a", marginTop: 16, letterSpacing: 1 }}>Bunny Run</div>
-            <div style={{ marginTop: 12, color: "#d47aaa", fontSize: 15 }}>Loading kawaii world…</div>
+            <div style={{ fontSize: 80, animation: "bunnyBounce 0.7s ease-in-out infinite alternate" }}>🐰</div>
+            <div style={{ fontSize: 32, fontWeight: 900, color: "#b5387a", marginTop: 16 }}>Bunny Run</div>
+            <div style={{ marginTop: 12, color: "#d47aaa", fontSize: 15 }}>Loading 3D kawaii world…</div>
             <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 20 }}>
               {[0, 1, 2].map(i => (
                 <div key={i} style={{ width: 10, height: 10, borderRadius: "50%", background: "#ff69b4", animation: `dotPulse 0.9s ${i * 0.18}s ease-in-out infinite alternate` }} />
@@ -104,13 +87,11 @@ export default function BunnyGame() {
 
       {/* MENU */}
       {gameState === "menu" && (
-        <div style={overlay("radial-gradient(ellipse at 50% 40%, #ffb6d9 0%, #ffd6ea 45%, #fff0f8 100%)")}>
+        <div style={overlay("radial-gradient(ellipse at 50% 40%,#ffb6d9 0%,#ffd6ea 45%,#fff0f8 100%)")}>
           <div style={{ textAlign: "center", padding: "0 24px" }}>
-            <div style={{ fontSize: 88, lineHeight: 1, animation: "bunnyBounce 1.2s ease-in-out infinite alternate" }}>🐰</div>
-            <h1 style={{ fontSize: 48, fontWeight: 900, color: "#b5387a", margin: "12px 0 4px", textShadow: "0 3px 12px rgba(181,56,122,0.25)" }}>
-              Bunny Run
-            </h1>
-            <p style={{ color: "#d47aaa", fontSize: 15, margin: "0 0 28px" }}>Collect coins · Dodge obstacles!</p>
+            <div style={{ fontSize: 88, animation: "bunnyBounce 1.2s ease-in-out infinite alternate" }}>🐰</div>
+            <h1 style={{ fontSize: 48, fontWeight: 900, color: "#b5387a", margin: "12px 0 4px", textShadow: "0 3px 12px rgba(181,56,122,0.25)" }}>Bunny Run</h1>
+            <p style={{ color: "#d47aaa", fontSize: 15, margin: "0 0 28px" }}>3D endless runner · collect coins · dodge obstacles!</p>
             {stats.highScore > 0 && (
               <div style={{ background: "rgba(255,105,180,0.13)", border: "1.5px solid rgba(255,105,180,0.25)", borderRadius: 14, padding: "7px 22px", marginBottom: 22, display: "inline-block", color: "#b5387a", fontSize: 14, fontWeight: 700 }}>
                 🏆 Best: {stats.highScore}
@@ -118,9 +99,9 @@ export default function BunnyGame() {
             )}
             <button onClick={handleStart} style={primaryBtn}>▶ Play</button>
             <div style={{ marginTop: 28, color: "#c8799e", fontSize: 13, lineHeight: 2.1 }}>
-              <div>⬅ ➡ arrow keys / A D — move lanes</div>
+              <div>⬅ ➡ / A D — switch lanes</div>
               <div>⬆ Space / W — jump</div>
-              <div>📱 Tap the buttons below on mobile</div>
+              <div>📱 Tap buttons below on mobile</div>
             </div>
           </div>
         </div>
@@ -141,8 +122,8 @@ export default function BunnyGame() {
           <div style={{ background: "rgba(255,243,252,0.98)", borderRadius: 28, padding: "44px 52px", textAlign: "center", maxWidth: 360, boxShadow: "0 24px 72px rgba(0,0,0,0.38)" }}>
             <div style={{ fontSize: 60 }}>💔</div>
             <h2 style={{ fontSize: 36, fontWeight: 900, color: "#b5387a", margin: "10px 0 22px" }}>Game Over</h2>
-            <div style={{ display: "flex", justifyContent: "center", gap: 0 }}>
-              {[["⭐", stats.score, "Score"], ["🪙", stats.coins, "Coins"], ["🏆", stats.highScore, "Best"]].map(([icon, val, label], i, arr) => (
+            <div style={{ display: "flex", justifyContent: "center" }}>
+              {[["⭐", stats.score, "SCORE"], ["🪙", stats.coins, "COINS"], ["🏆", stats.highScore, "BEST"]].map(([icon, val, label], i, arr) => (
                 <div key={label as string} style={{ flex: 1, textAlign: "center", padding: "0 12px", borderRight: i < arr.length - 1 ? "1px solid #f5d0e6" : "none" }}>
                   <div style={{ fontSize: 22 }}>{icon as string}</div>
                   <div style={{ fontSize: 28, fontWeight: 900, color: "#ff69b4", lineHeight: 1.2 }}>{val as number}</div>
@@ -152,6 +133,29 @@ export default function BunnyGame() {
             </div>
             <button onClick={handleStart} style={{ ...primaryBtn, marginTop: 28 }}>🔄 Play Again</button>
             <button onClick={() => setGameState("menu")} style={ghostBtn}>Menu</button>
+          </div>
+        </div>
+      )}
+
+      {/* WEBGL NOT AVAILABLE */}
+      {gameState === "webgl_error" && (
+        <div style={overlay("radial-gradient(ellipse at 50% 40%,#ffb6d9,#fff0f8)")}>
+          <div style={{ textAlign: "center", maxWidth: 420, padding: "0 28px" }}>
+            <div style={{ fontSize: 64 }}>🐰</div>
+            <h2 style={{ fontSize: 28, fontWeight: 900, color: "#b5387a", margin: "16px 0 12px" }}>3D Needs a Real Browser Tab</h2>
+            <p style={{ color: "#c8799e", fontSize: 15, lineHeight: 1.7, marginBottom: 24 }}>
+              This preview runs in a sandboxed iframe that blocks WebGL.<br />
+              Open the app in a new browser tab to play the full 3D experience!
+            </p>
+            <a
+              href={window.location.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ ...primaryBtn, display: "inline-block", textDecoration: "none", padding: "14px 32px", width: "auto" }}
+            >
+              ↗ Open in New Tab
+            </a>
+            <p style={{ marginTop: 20, color: "#d4a0bb", fontSize: 13 }}>Or deploy the app — WebGL works on the live URL.</p>
           </div>
         </div>
       )}
@@ -204,543 +208,430 @@ const ctrlBtn: React.CSSProperties = {
   touchAction: "manipulation", userSelect: "none", WebkitUserSelect: "none",
 };
 
-/* ====================================================================
-   2D CANVAS GAME ENGINE
-   ==================================================================== */
-
-const LANE_COUNT = 3;
-const GROUND_RATIO = 0.72; // y position of the ground as fraction of canvas height
+/* =====================================================================
+   THREE.JS 3D ENGINE
+   ===================================================================== */
 
 function createEngine(
-  canvas: HTMLCanvasElement,
+  container: HTMLElement,
   onStats: (score: number, coins: number) => void,
-  onGameOver: () => void
+  onGameOver: () => void,
+  onWebGLError: () => void
 ) {
   let running = false;
   let animId = 0;
   let score = 0;
   let coinCount = 0;
   let lane = 1;
-  let targetLane = 1;
-  let playerX = 0;
-  let playerY = 0;
-  let jumpVY = 0;
+  let targetLaneX = 0;
   let isJumping = false;
+  let jumpVY = 0;
   let frame = 0;
-  let speed = 3.5;
+  let speed = 0.18;
+
+  const LANES = [-2.2, 0, 2.2];
+  const obstacles: THREE.Group[] = [];
+  const coins: THREE.Mesh[] = [];
+  const particles: { mesh: THREE.Mesh; vx: number; vy: number; vz: number; life: number }[] = [];
+
+  // ---- Scene ----
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xffd6ea);
+  scene.fog = new THREE.Fog(0xffd6ea, 22, 65);
+
+  // ---- Camera ----
+  const camera = new THREE.PerspectiveCamera(62, container.clientWidth / container.clientHeight, 0.1, 200);
+  camera.position.set(0, 4.2, 8.5);
+  camera.lookAt(0, 0.5, -2);
+
+  // ---- Renderer ----
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  } catch {
+    onWebGLError();
+    return makeDummyEngine();
+  }
+
+  // Check context creation actually succeeded
+  const ctx = renderer.getContext();
+  if (!ctx) {
+    renderer.dispose();
+    onWebGLError();
+    return makeDummyEngine();
+  }
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.shadowMap.enabled = true;
+  container.appendChild(renderer.domElement);
+
+  // ---- Lights ----
+  scene.add(new THREE.AmbientLight(0xffe0f0, 0.8));
+
+  const sun = new THREE.DirectionalLight(0xfff5e8, 1.3);
+  sun.position.set(4, 14, 8);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -18;
+  sun.shadow.camera.right = 18;
+  sun.shadow.camera.top = 18;
+  sun.shadow.camera.bottom = -18;
+  sun.shadow.camera.near = 0.5;
+  sun.shadow.camera.far = 80;
+  scene.add(sun);
+
+  const fill = new THREE.PointLight(0xff99cc, 0.5, 25);
+  fill.position.set(-5, 3, 5);
+  scene.add(fill);
+
+  // ---- Floor / track ----
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xf8b4d4, roughness: 0.9 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 250), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.z = -100;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Side grass
+  for (const side of [-1, 1]) {
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(30, 250), new THREE.MeshStandardMaterial({ color: 0xffc8e4, roughness: 1 }));
+    g.rotation.x = -Math.PI / 2;
+    g.position.set(side * 18, -0.01, -100);
+    scene.add(g);
+  }
+
+  // Lane dividers (dashes)
+  for (let z = -2; z > -120; z -= 4) {
+    for (const x of [-1.1, 1.1]) {
+      const dash = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.01, 1.6),
+        new THREE.MeshStandardMaterial({ color: 0xffaacc })
+      );
+      dash.position.set(x, 0.005, z);
+      scene.add(dash);
+    }
+  }
+
+  // ---- Clouds ----
+  function makeCloud(x: number, y: number, z: number) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
+    for (const [cx, cy, cz, r] of [[0, 0, 0, 1.1], [-1.0, -0.2, 0, 0.8], [1.0, -0.15, 0, 0.85], [0, 0.45, 0, 0.7], [-0.5, 0.3, 0.3, 0.55]]) {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(r as number, 8, 8), mat);
+      s.position.set(cx as number, cy as number, cz as number);
+      g.add(s);
+    }
+    g.position.set(x, y, z);
+    g.scale.setScalar(0.5 + Math.random() * 0.5);
+    scene.add(g);
+    return g;
+  }
+
+  const clouds: THREE.Group[] = [];
+  for (let z = -5; z > -70; z -= 9) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    clouds.push(makeCloud(side * (8 + Math.random() * 5), 5 + Math.random() * 3, z));
+  }
+
+  // ---- Trees ----
+  function makeTree(x: number, z: number) {
+    const g = new THREE.Group();
+    const h = 1.2 + Math.random() * 1.8;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, h, 6), new THREE.MeshStandardMaterial({ color: 0xd4956a }));
+    trunk.position.y = h / 2;
+    trunk.castShadow = true;
+    g.add(trunk);
+    const topColors = [0xff99cc, 0xffcc99, 0x99ddff, 0xccff99, 0xff99ff];
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.5 + Math.random() * 0.3, 8, 8), new THREE.MeshStandardMaterial({ color: topColors[Math.floor(Math.random() * topColors.length)] }));
+    top.position.y = h + 0.35;
+    top.castShadow = true;
+    g.add(top);
+    g.position.set(x, 0, z);
+    scene.add(g);
+  }
+  for (let z = -5; z > -90; z -= 5) {
+    if (Math.random() < 0.7) makeTree((Math.random() < 0.5 ? -1 : 1) * (4.5 + Math.random() * 3.5), z);
+  }
+
+  // ---- Bunny (player) ----
+  function makeBunny() {
+    const g = new THREE.Group();
+    const white = new THREE.MeshStandardMaterial({ color: 0xfff0f5, roughness: 0.5 });
+    const pink = new THREE.MeshStandardMaterial({ color: 0xffb6c8 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x221122 });
+    const blush = new THREE.MeshStandardMaterial({ color: 0xff99bb, transparent: true, opacity: 0.55 });
+
+    // Body
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), white);
+    body.castShadow = true;
+    g.add(body);
+
+    // Head
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 16), white);
+    head.position.set(0.08, 0.65, 0.1);
+    head.castShadow = true;
+    g.add(head);
+
+    // Ears
+    for (const [ex, rot] of [[-0.14, 0.18], [0.14, -0.18]] as [number, number][]) {
+      const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 0.58, 8), white);
+      ear.position.set(ex, 1.1, 0.1);
+      ear.rotation.z = rot;
+      ear.castShadow = true;
+      g.add(ear);
+      const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.055, 0.48, 8), pink);
+      inner.position.copy(ear.position);
+      inner.rotation.copy(ear.rotation);
+      inner.position.z += 0.045;
+      g.add(inner);
+    }
+
+    // Eyes
+    for (const ex of [-0.12, 0.2]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), dark);
+      eye.position.set(0.08 + ex, 0.7, 0.42);
+      g.add(eye);
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+      shine.position.set(0.08 + ex + 0.02, 0.72, 0.47);
+      g.add(shine);
+    }
+
+    // Nose
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), new THREE.MeshStandardMaterial({ color: 0xff88bb }));
+    nose.position.set(0.08, 0.63, 0.47);
+    g.add(nose);
+
+    // Blush
+    for (const bx of [-0.1, 0.26]) {
+      const b = new THREE.Mesh(new THREE.CircleGeometry(0.09, 12), blush);
+      b.position.set(0.08 + bx, 0.62, 0.455);
+      g.add(b);
+    }
+
+    // Tail
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), white);
+    tail.position.set(0, 0.1, -0.44);
+    g.add(tail);
+
+    return g;
+  }
+
+  const bunny = makeBunny();
+  bunny.position.set(0, 0.55, 0);
+  scene.add(bunny);
+  targetLaneX = LANES[1];
+
+  // ---- Obstacle factory ----
+  function makeObstacle(laneIndex: number): THREE.Group {
+    const g = new THREE.Group();
+    const type = Math.floor(Math.random() * 3);
+    const colors = [0xff4466, 0xff5533, 0xcc2255];
+    const mat = new THREE.MeshStandardMaterial({ color: colors[type] });
+
+    if (type === 0) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.85, 0.7), mat);
+      m.position.y = 0.425;
+      m.castShadow = true;
+      g.add(m);
+      // face
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 });
+      for (const ex of [-0.16, 0.16]) {
+        const e = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), eyeMat);
+        e.position.set(ex, 0.55, 0.36);
+        g.add(e);
+      }
+    } else if (type === 1) {
+      // cone spike
+      const m = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.0, 8), mat);
+      m.position.y = 0.5;
+      m.castShadow = true;
+      g.add(m);
+    } else {
+      // dodecahedron rock
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), mat);
+      m.position.y = 0.5;
+      m.castShadow = true;
+      g.add(m);
+    }
+
+    g.position.set(LANES[laneIndex], 0, -32);
+    scene.add(g);
+    return g;
+  }
+
+  // ---- Coin factory ----
+  const coinMat = new THREE.MeshStandardMaterial({ color: 0xffdd00, metalness: 0.8, roughness: 0.2 });
+  function makeCoin(laneIndex: number, z: number): THREE.Mesh {
+    const c = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.08, 8, 20), coinMat);
+    c.position.set(LANES[laneIndex], 0.9, z);
+    c.rotation.x = Math.PI / 2;
+    scene.add(c);
+    return c;
+  }
+
+  // ---- Particle ----
+  const particleMat = new THREE.MeshStandardMaterial({ color: 0xffdd00 });
+  function emitParticles(pos: THREE.Vector3) {
+    for (let i = 0; i < 7; i++) {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), particleMat.clone());
+      p.position.copy(pos);
+      scene.add(p);
+      const angle = (Math.PI * 2 * i) / 7;
+      particles.push({ mesh: p, vx: Math.cos(angle) * 0.08, vy: 0.12 + Math.random() * 0.08, vz: Math.sin(angle) * 0.05, life: 1 });
+    }
+  }
+
+  // ---- Spawn timers ----
   let obstacleTimer = 0;
   let coinTimer = 0;
-  let bgOffset = 0;
-  let lastTime = 0;
 
-  const obstacles: { x: number; y: number; w: number; h: number; color: string; type: number }[] = [];
-  const coinObjs: { x: number; y: number; r: number; collected: boolean }[] = [];
-  const particles: { x: number; y: number; vx: number; vy: number; life: number; color: string; r: number }[] = [];
-  const clouds: { x: number; y: number; w: number; speed: number }[] = [];
-  const trees: { x: number; y: number; size: number; color: string }[] = [];
-  const stars: { x: number; y: number; size: number; twinkle: number }[] = [];
+  // ---- Resize ----
+  const onResize = () => {
+    camera.aspect = container.clientWidth / container.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(container.clientWidth, container.clientHeight);
+  };
+  window.addEventListener("resize", onResize);
 
-  // Init decorations
-  for (let i = 0; i < 12; i++) {
-    clouds.push({ x: Math.random() * 2000, y: 40 + Math.random() * 120, w: 60 + Math.random() * 100, speed: 0.2 + Math.random() * 0.4 });
-  }
-  for (let i = 0; i < 20; i++) {
-    trees.push({ x: Math.random() * 2000, y: 0, size: 30 + Math.random() * 40, color: ["#ffaacc", "#ffccaa", "#aaccff", "#ccffcc"][Math.floor(Math.random() * 4)] });
-  }
-  for (let i = 0; i < 40; i++) {
-    stars.push({ x: Math.random() * 2000, y: 20 + Math.random() * 160, size: 1 + Math.random() * 2, twinkle: Math.random() * Math.PI * 2 });
-  }
+  const clock = new THREE.Clock();
 
-  function getLanes(w: number, h: number) {
-    const trackW = Math.min(w * 0.55, 420);
-    const cx = w / 2;
-    return [
-      cx - trackW / 3,
-      cx,
-      cx + trackW / 3,
-    ];
-  }
+  // ---- Game loop ----
+  function loop() {
+    animId = requestAnimationFrame(loop);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const elapsed = clock.getElapsedTime();
 
-  function groundY(h: number) { return h * GROUND_RATIO; }
+    // Bunny idle + lane lerp
+    bunny.position.x += (targetLaneX - bunny.position.x) * Math.min(0.18 * (dt / 0.016), 1);
 
-  function reset() {
-    score = 0;
-    coinCount = 0;
-    lane = 1;
-    targetLane = 1;
-    frame = 0;
-    speed = 3.5;
-    obstacleTimer = 0;
-    coinTimer = 0;
-    isJumping = false;
-    jumpVY = 0;
-    obstacles.length = 0;
-    coinObjs.length = 0;
-    particles.length = 0;
-    lastTime = 0;
-  }
-
-  function spawnObstacle(w: number, h: number) {
-    const lanes = getLanes(w, h);
-    const gy = groundY(h);
-    const obsLane = Math.floor(Math.random() * LANE_COUNT);
-    const type = Math.floor(Math.random() * 3); // 0=box 1=spike 2=big
-    const sizes = [[28, 36], [22, 44], [38, 28]];
-    const colors = ["#ff4477", "#ff6633", "#cc2255"];
-    const [ow, oh] = sizes[type];
-    obstacles.push({
-      x: lanes[obsLane],
-      y: gy - oh / 2,
-      w: ow, h: oh,
-      color: colors[type],
-      type,
-    });
-  }
-
-  function spawnCoins(w: number, h: number) {
-    const lanes = getLanes(w, h);
-    const gy = groundY(h);
-    const coinLane = Math.floor(Math.random() * LANE_COUNT);
-    const count = 2 + Math.floor(Math.random() * 3);
-    const startX = lanes[coinLane];
-    for (let i = 0; i < count; i++) {
-      coinObjs.push({ x: startX + (w * 0.4), y: gy - 30 - i * 28, r: 10, collected: false });
-    }
-  }
-
-  function emitParticles(x: number, y: number, color: string) {
-    for (let i = 0; i < 8; i++) {
-      const angle = (Math.PI * 2 * i) / 8 + Math.random() * 0.4;
-      const spd = 2 + Math.random() * 3;
-      particles.push({ x, y, vx: Math.cos(angle) * spd, vy: Math.sin(angle) * spd - 2, life: 1, color, r: 3 + Math.random() * 4 });
-    }
-  }
-
-  function drawCloud(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number) {
-    ctx.save();
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    const h = w * 0.45;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, w / 2, h / 2, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx - w * 0.25, cy + h * 0.1, w * 0.32, h * 0.4, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx + w * 0.28, cy + h * 0.1, w * 0.28, h * 0.38, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string) {
-    const trunkH = size * 0.6;
-    const trunkW = size * 0.15;
-    ctx.fillStyle = "#d4956a";
-    ctx.fillRect(x - trunkW / 2, y - trunkH, trunkW, trunkH);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(x, y - trunkH - size * 0.35, size * 0.38, 0, Math.PI * 2);
-    ctx.fill();
-    // small flowers
-    ctx.fillStyle = "rgba(255,255,255,0.5)";
-    for (let i = 0; i < 4; i++) {
-      const a = (Math.PI * 2 * i) / 4;
-      ctx.beginPath();
-      ctx.arc(x + Math.cos(a) * size * 0.2, y - trunkH - size * 0.35 + Math.sin(a) * size * 0.18, size * 0.06, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  function drawBunny(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, t: number) {
-    const s = scale;
-    ctx.save();
-    ctx.translate(x, y);
-
-    // shadow
-    ctx.fillStyle = "rgba(0,0,0,0.12)";
-    ctx.beginPath();
-    ctx.ellipse(0, 2 * s, 18 * s, 5 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // idle bob offset
-    const bob = isJumping ? 0 : Math.sin(t * 6) * 1.5;
-
-    // tail
-    ctx.fillStyle = "#fff0f5";
-    ctx.beginPath();
-    ctx.arc(-14 * s, (bob - 6) * s, 6 * s, 0, Math.PI * 2);
-    ctx.fill();
-
-    // body
-    ctx.fillStyle = "#fff0f5";
-    ctx.beginPath();
-    ctx.ellipse(0, (bob) * s, 16 * s, 13 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // tummy
-    ctx.fillStyle = "rgba(255,200,220,0.5)";
-    ctx.beginPath();
-    ctx.ellipse(2 * s, (bob + 2) * s, 9 * s, 7 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // head
-    ctx.fillStyle = "#fff0f5";
-    ctx.beginPath();
-    ctx.arc(6 * s, (bob - 18) * s, 13 * s, 0, Math.PI * 2);
-    ctx.fill();
-
-    // ears
-    for (const [ex, rot] of [[-3, -0.18], [10, 0.18]] as [number, number][]) {
-      ctx.save();
-      ctx.translate((6 + ex) * s, (bob - 28) * s);
-      ctx.rotate(rot);
-      ctx.fillStyle = "#fff0f5";
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 5 * s, 13 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#ffb6c8";
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 3 * s, 9 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // eyes
-    ctx.fillStyle = "#2a1a2a";
-    ctx.beginPath();
-    ctx.arc(3 * s, (bob - 19) * s, 2.5 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(11 * s, (bob - 19) * s, 2.5 * s, 0, Math.PI * 2);
-    ctx.fill();
-    // eye shine
-    ctx.fillStyle = "white";
-    ctx.beginPath();
-    ctx.arc(4.2 * s, (bob - 20) * s, 1 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(12.2 * s, (bob - 20) * s, 1 * s, 0, Math.PI * 2);
-    ctx.fill();
-
-    // nose
-    ctx.fillStyle = "#ff99bb";
-    ctx.beginPath();
-    ctx.arc(7 * s, (bob - 16) * s, 2 * s, 0, Math.PI * 2);
-    ctx.fill();
-
-    // blush
-    ctx.fillStyle = "rgba(255,120,160,0.3)";
-    ctx.beginPath();
-    ctx.ellipse(1 * s, (bob - 16) * s, 4 * s, 2.5 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(13 * s, (bob - 16) * s, 4 * s, 2.5 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // legs running anim
-    const legSwing = isJumping ? 0 : Math.sin(t * 12) * 0.4;
-    for (const [lx, dir] of [[-5 * s, 1], [5 * s, -1]]) {
-      ctx.save();
-      ctx.translate(lx, (bob + 11) * s);
-      ctx.rotate(legSwing * (dir as number));
-      ctx.fillStyle = "#fff0f5";
-      ctx.beginPath();
-      ctx.roundRect(-3 * s, 0, 6 * s, 10 * s, 3 * s);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    ctx.restore();
-  }
-
-  function drawObstacle(ctx: CanvasRenderingContext2D, o: typeof obstacles[0], t: number) {
-    ctx.save();
-    ctx.translate(o.x, o.y);
-    if (o.type === 1) {
-      // spike / cactus shape
-      ctx.fillStyle = o.color;
-      ctx.beginPath();
-      ctx.moveTo(0, -o.h / 2);
-      ctx.lineTo(o.w / 2, o.h / 2);
-      ctx.lineTo(-o.w / 2, o.h / 2);
-      ctx.closePath();
-      ctx.fill();
-      // inner
-      ctx.fillStyle = "rgba(255,255,255,0.25)";
-      ctx.beginPath();
-      ctx.moveTo(0, -o.h / 2 + 6);
-      ctx.lineTo(o.w / 3, o.h / 2 - 4);
-      ctx.lineTo(-o.w / 3, o.h / 2 - 4);
-      ctx.closePath();
-      ctx.fill();
-    } else if (o.type === 2) {
-      // star/diamond
-      ctx.rotate(t * 2);
-      ctx.fillStyle = o.color;
-      for (let i = 0; i < 4; i++) {
-        ctx.save();
-        ctx.rotate((Math.PI / 2) * i);
-        ctx.beginPath();
-        ctx.moveTo(0, -o.h / 2);
-        ctx.lineTo(o.w / 4, 0);
-        ctx.lineTo(0, o.h / 2);
-        ctx.lineTo(-o.w / 4, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+    // Jump
+    if (isJumping) {
+      bunny.position.y += jumpVY;
+      jumpVY -= 0.022;
+      if (bunny.position.y <= 0.55) {
+        bunny.position.y = 0.55;
+        isJumping = false;
+        jumpVY = 0;
       }
     } else {
-      // box with face
-      const r = 6;
-      ctx.fillStyle = o.color;
-      ctx.beginPath();
-      ctx.roundRect(-o.w / 2, -o.h / 2, o.w, o.h, r);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.2)";
-      ctx.beginPath();
-      ctx.roundRect(-o.w / 2 + 2, -o.h / 2 + 2, o.w / 2 - 2, o.h / 2 - 2, 4);
-      ctx.fill();
-      // X eyes
-      ctx.strokeStyle = "rgba(255,255,255,0.8)";
-      ctx.lineWidth = 2;
-      const ey = -o.h / 6;
-      for (const ex of [-o.w / 5, o.w / 5]) {
-        ctx.beginPath();
-        ctx.moveTo(ex - 4, ey - 4); ctx.lineTo(ex + 4, ey + 4);
-        ctx.moveTo(ex + 4, ey - 4); ctx.lineTo(ex - 4, ey + 4);
-        ctx.stroke();
-      }
+      bunny.position.y = 0.55 + Math.sin(elapsed * 5) * 0.04;
     }
-    ctx.restore();
-  }
-
-  function drawCoin(ctx: CanvasRenderingContext2D, c: typeof coinObjs[0], t: number) {
-    if (c.collected) return;
-    ctx.save();
-    ctx.translate(c.x, c.y);
-    // spinning effect
-    const scaleX = Math.abs(Math.cos(t * 5 + c.x * 0.01));
-    ctx.scale(scaleX, 1);
-    // glow
-    const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, c.r * 1.8);
-    grd.addColorStop(0, "rgba(255,220,0,0.4)");
-    grd.addColorStop(1, "rgba(255,220,0,0)");
-    ctx.fillStyle = grd;
-    ctx.beginPath();
-    ctx.arc(0, 0, c.r * 1.8, 0, Math.PI * 2);
-    ctx.fill();
-    // coin body
-    ctx.fillStyle = "#ffdd00";
-    ctx.beginPath();
-    ctx.arc(0, 0, c.r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#ffaa00";
-    ctx.beginPath();
-    ctx.arc(0, 0, c.r * 0.65, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function loop(ts: number) {
-    animId = requestAnimationFrame(loop);
-    const w = canvas.width;
-    const h = canvas.height;
-    const dt = lastTime ? Math.min((ts - lastTime) / 16.67, 3) : 1;
-    lastTime = ts;
-    const t = ts / 1000;
-
-    const ctx = canvas.getContext("2d")!;
-    const lanes = getLanes(w, h);
-    const gy = groundY(h);
-
-    // ---- SKY ----
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, "#ffc2e0");
-    sky.addColorStop(0.5, "#ffd6ea");
-    sky.addColorStop(1, "#ffe8f4");
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
-
-    // stars (twinkle)
-    for (const s of stars) {
-      const alpha = 0.3 + 0.3 * Math.sin(t * 1.5 + s.twinkle);
-      ctx.fillStyle = `rgba(255,150,200,${alpha})`;
-      ctx.beginPath();
-      ctx.arc((s.x - bgOffset * 0.05) % w, s.y, s.size, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // clouds
-    for (const c of clouds) {
-      c.x -= c.speed * dt;
-      if (c.x + c.w < 0) c.x = w + c.w;
-      drawCloud(ctx, c.x, c.y, c.w);
-    }
-
-    // trees (background)
-    for (const tr of trees) {
-      tr.x -= 0.8 * dt;
-      if (tr.x < -60) tr.x = w + 60;
-      const treeY = gy;
-      drawTree(ctx, tr.x, treeY, tr.size, tr.color);
-    }
-
-    // ground
-    const trackW = Math.min(w * 0.55, 420);
-    const trackL = w / 2 - trackW / 2;
-    const trackR = w / 2 + trackW / 2;
-    // side grass
-    ctx.fillStyle = "#ffc8e4";
-    ctx.fillRect(0, gy, w, h - gy);
-    // track
-    const trackGrd = ctx.createLinearGradient(trackL, 0, trackR, 0);
-    trackGrd.addColorStop(0, "#ffb0d4");
-    trackGrd.addColorStop(0.5, "#f8b4d4");
-    trackGrd.addColorStop(1, "#ffb0d4");
-    ctx.fillStyle = trackGrd;
-    ctx.fillRect(trackL, gy, trackW, h - gy);
-
-    // lane lines
-    bgOffset = (bgOffset + speed * dt * 0.5) % 60;
-    ctx.strokeStyle = "rgba(255,180,210,0.6)";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([24, 12]);
-    ctx.lineDashOffset = -bgOffset;
-    for (let i = 1; i < LANE_COUNT; i++) {
-      const lx = trackL + (trackW / LANE_COUNT) * i;
-      ctx.beginPath();
-      ctx.moveTo(lx, gy);
-      ctx.lineTo(lx, h);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-
-    // ground edge shadow
-    const groundShadow = ctx.createLinearGradient(0, gy - 10, 0, gy + 8);
-    groundShadow.addColorStop(0, "rgba(180,50,120,0.10)");
-    groundShadow.addColorStop(1, "transparent");
-    ctx.fillStyle = groundShadow;
-    ctx.fillRect(0, gy - 10, w, 18);
+    bunny.rotation.y = Math.sin(elapsed * 3) * 0.05;
 
     if (running) {
       frame++;
-      speed = 3.5 + Math.min(frame / 600, 4);
-
-      // Move player X
-      playerX += (lanes[targetLane] - playerX) * 0.16 * dt;
-
-      // Jump
-      if (isJumping) {
-        playerY += jumpVY * dt;
-        jumpVY += 0.7 * dt;
-        if (playerY >= 0) {
-          playerY = 0;
-          isJumping = false;
-          jumpVY = 0;
-        }
-      }
-
-      // Spawn
-      obstacleTimer -= dt;
-      coinTimer -= dt;
-      const obInterval = Math.max(55, 120 - frame / 12);
-      const coInterval = Math.max(45, 100 - frame / 18);
-      if (obstacleTimer <= 0) { spawnObstacle(w, h); obstacleTimer = obInterval; }
-      if (coinTimer <= 0) { spawnCoins(w, h); coinTimer = coInterval; }
+      speed = 0.18 + Math.min(frame / 4000, 0.20);
 
       // Move obstacles
       for (let i = obstacles.length - 1; i >= 0; i--) {
-        obstacles[i].x -= speed * dt;
-        // collision
-        const px = playerX;
-        const py = gy + playerY - 22;
         const o = obstacles[i];
-        if (Math.abs(px - o.x) < (o.w / 2 + 12) && Math.abs(py - o.y) < (o.h / 2 + 10)) {
+        o.position.z += speed;
+        o.children[0]?.rotateY(0.03);
+        // Collision
+        if (
+          Math.abs(bunny.position.x - o.position.x) < 0.75 &&
+          Math.abs(bunny.position.z - o.position.z) < 1.0 &&
+          bunny.position.y < 1.4
+        ) {
           running = false;
           onGameOver();
           return;
         }
-        if (obstacles[i].x < trackL - 60) obstacles.splice(i, 1);
+        if (o.position.z > 9) { scene.remove(o); obstacles.splice(i, 1); }
       }
 
       // Move coins
-      for (let i = coinObjs.length - 1; i >= 0; i--) {
-        coinObjs[i].x -= speed * dt;
-        if (!coinObjs[i].collected) {
-          const dx = playerX - coinObjs[i].x;
-          const dy = (gy + playerY - 22) - coinObjs[i].y;
-          if (Math.sqrt(dx * dx + dy * dy) < coinObjs[i].r + 18) {
-            coinObjs[i].collected = true;
-            coinCount++;
-            emitParticles(coinObjs[i].x, coinObjs[i].y, "#ffdd00");
-          }
+      for (let i = coins.length - 1; i >= 0; i--) {
+        const c = coins[i];
+        c.position.z += speed;
+        c.rotation.z += 0.07;
+        if (
+          Math.abs(bunny.position.x - c.position.x) < 0.7 &&
+          Math.abs(bunny.position.z - c.position.z) < 0.8
+        ) {
+          emitParticles(c.position.clone());
+          scene.remove(c);
+          coins.splice(i, 1);
+          coinCount++;
+          continue;
         }
-        if (coinObjs[i].x < trackL - 60) coinObjs.splice(i, 1);
+        if (c.position.z > 9) { scene.remove(c); coins.splice(i, 1); }
       }
 
       // Particles
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.vy += 0.15 * dt;
-        p.life -= 0.04 * dt;
-        if (p.life <= 0) particles.splice(i, 1);
+        p.mesh.position.x += p.vx;
+        p.mesh.position.y += p.vy;
+        p.mesh.position.z += p.vz;
+        p.vy -= 0.006;
+        p.life -= 0.045;
+        (p.mesh.material as THREE.MeshStandardMaterial).opacity = p.life;
+        (p.mesh.material as THREE.MeshStandardMaterial).transparent = true;
+        if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+      }
+
+      // Clouds drift
+      for (const cloud of clouds) {
+        cloud.position.z += 0.01;
+        if (cloud.position.z > 12) cloud.position.z = -70;
+      }
+
+      // Spawn
+      obstacleTimer -= dt;
+      coinTimer -= dt;
+      const oInt = Math.max(0.9, 1.4 - frame / 4000);
+      const cInt = Math.max(0.75, 1.1 - frame / 6000);
+      if (obstacleTimer <= 0) {
+        obstacles.push(makeObstacle(Math.floor(Math.random() * 3)));
+        obstacleTimer = oInt;
+      }
+      if (coinTimer <= 0) {
+        const cl = Math.floor(Math.random() * 3);
+        for (let i = 0; i < 3; i++) {
+          if (Math.random() < 0.7) coins.push(makeCoin(cl, -32 - i * 2));
+        }
+        coinTimer = cInt;
       }
 
       score = Math.floor(frame / 5);
       onStats(score, coinCount);
     }
 
-    // Draw coins
-    for (const c of coinObjs) drawCoin(ctx, c, t);
-
-    // Draw obstacles
-    for (const o of obstacles) drawObstacle(ctx, o, t);
-
-    // Draw particles
-    for (const p of particles) {
-      ctx.globalAlpha = p.life;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    // Draw player
-    const pScale = Math.min(w, h) / 420;
-    drawBunny(ctx, playerX, gy + playerY, pScale, t);
-
-    // Score ribbon (while playing)
-    if (running) {
-      ctx.fillStyle = "rgba(255,255,255,0.15)";
-      ctx.fillRect(0, h - 6, (score / Math.max(score, 500)) * w, 6);
-    }
+    renderer.render(scene, camera);
   }
 
-  animId = requestAnimationFrame(loop);
+  loop();
+
+  function reset() {
+    score = 0; coinCount = 0; frame = 0; speed = 0.18;
+    lane = 1; targetLaneX = LANES[1];
+    isJumping = false; jumpVY = 0;
+    obstacleTimer = 0; coinTimer = 0;
+    [...obstacles].forEach(o => scene.remove(o)); obstacles.length = 0;
+    [...coins].forEach(c => scene.remove(c)); coins.length = 0;
+    [...particles].forEach(p => scene.remove(p.mesh)); particles.length = 0;
+    bunny.position.set(LANES[1], 0.55, 0);
+    clock.getDelta(); // reset delta
+  }
 
   return {
     reset,
     pause() { running = false; },
-    resume() {
-      running = true;
-      const w = canvas.width;
-      const h = canvas.height;
-      const lanes = getLanes(w, h);
-      playerX = lanes[1];
-      playerY = 0;
-    },
-    moveLeft() {
-      targetLane = Math.max(0, targetLane - 1);
-    },
-    moveRight() {
-      targetLane = Math.min(LANE_COUNT - 1, targetLane + 1);
-    },
-    jump() {
-      if (isJumping || playerY < -2) return;
-      isJumping = true;
-      jumpVY = -16;
-    },
+    resume() { running = true; },
+    moveLeft() { lane = Math.max(0, lane - 1); targetLaneX = LANES[lane]; },
+    moveRight() { lane = Math.min(2, lane + 1); targetLaneX = LANES[lane]; },
+    jump() { if (isJumping) return; isJumping = true; jumpVY = 0.24; },
     destroy() {
       cancelAnimationFrame(animId);
+      window.removeEventListener("resize", onResize);
+      renderer.dispose();
+      if (container.contains(renderer.domElement)) container.removeChild(renderer.domElement);
     },
   };
+}
+
+function makeDummyEngine() {
+  return { reset() {}, pause() {}, resume() {}, moveLeft() {}, moveRight() {}, jump() {}, destroy() {} };
 }
