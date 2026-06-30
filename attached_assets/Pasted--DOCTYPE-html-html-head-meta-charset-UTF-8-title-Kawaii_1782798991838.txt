@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Kawaii Bunny Run FIXED</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<style>
+body{
+margin:0;
+overflow:hidden;
+font-family:Arial;
+background:#ffd6ea;
+}
+
+/* LOADING */
+#loading{
+position:absolute;
+width:100%;
+height:100%;
+background:linear-gradient(#ffb6d9,#fff);
+display:flex;
+justify-content:center;
+align-items:center;
+font-size:28px;
+z-index:999;
+flex-direction:column;
+}
+
+/* MENU */
+#menu{
+position:absolute;
+width:100%;
+height:100%;
+display:none;
+justify-content:center;
+align-items:center;
+flex-direction:column;
+background:radial-gradient(circle,#ffb6d9,#fff);
+z-index:100;
+}
+
+/* HUD */
+#hud{
+position:absolute;
+top:10px;
+left:10px;
+color:white;
+font-size:18px;
+z-index:10;
+display:none;
+text-shadow:0 2px 5px black;
+}
+
+/* GAME OVER */
+#gameOver{
+position:absolute;
+width:100%;
+height:100%;
+display:none;
+justify-content:center;
+align-items:center;
+flex-direction:column;
+background:rgba(0,0,0,0.6);
+color:white;
+z-index:200;
+}
+
+/* BUTTONS */
+button{
+padding:12px 18px;
+margin:5px;
+border:none;
+border-radius:20px;
+background:white;
+font-size:16px;
+cursor:pointer;
+}
+
+/* CONTROLS */
+#controls{
+position:absolute;
+bottom:20px;
+width:100%;
+display:flex;
+justify-content:center;
+gap:10px;
+z-index:200;
+}
+
+.ctrl{
+background:#ff69b4;
+color:white;
+font-size:20px;
+width:70px;
+height:70px;
+border-radius:50%;
+}
+</style>
+</head>
+
+<body>
+
+<div id="loading">🐰 Loading Bunny World...</div>
+
+<div id="menu">
+<h1>🐰 Bunny Run</h1>
+<button onclick="startGame()">Start</button>
+</div>
+
+<div id="hud">Score: 0 | Coins: 0</div>
+
+<div id="gameOver">
+<h1>💔 Game Over</h1>
+<button onclick="restart()">Restart</button>
+</div>
+
+<div id="controls">
+<button class="ctrl" onclick="left()">⬅</button>
+<button class="ctrl" onclick="jump()">⬆</button>
+<button class="ctrl" onclick="right()">➡</button>
+</div>
+
+<script>
+
+/* =====================
+   VARIABLES
+===================== */
+
+let scene,camera,renderer;
+let player;
+
+let obstacles=[];
+let coins=[];
+
+let lane=1;
+let lanes=[-2,0,2];
+
+let score=0;
+let coinCount=0;
+
+let running=false;
+
+/* =====================
+   LOADING SCREEN
+===================== */
+
+window.onload=function(){
+setTimeout(()=>{
+document.getElementById("loading").style.display="none";
+document.getElementById("menu").style.display="flex";
+},2000);
+}
+
+/* =====================
+   START GAME
+===================== */
+
+function startGame(){
+document.getElementById("menu").style.display="none";
+document.getElementById("hud").style.display="block";
+
+running=true;
+
+init();
+animate();
+}
+
+/* =====================
+   INIT WORLD
+===================== */
+
+function init(){
+
+scene=new THREE.Scene();
+
+camera=new THREE.PerspectiveCamera(75,window.innerWidth/window.innerHeight,0.1,1000);
+camera.position.z=5;
+camera.position.y=2;
+
+renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+/* LIGHT */
+let light=new THREE.PointLight(0xffffff,1);
+light.position.set(0,5,5);
+scene.add(light);
+
+/* PLAYER */
+player=new THREE.Mesh(
+new THREE.BoxGeometry(1,1,1),
+new THREE.MeshStandardMaterial({color:"#ff69b4"})
+);
+
+player.position.y=0.5;
+scene.add(player);
+
+/* FLOOR */
+let floor=new THREE.Mesh(
+new THREE.PlaneGeometry(50,200),
+new THREE.MeshStandardMaterial({color:"#222"})
+);
+
+floor.rotation.x=-Math.PI/2;
+floor.position.z=-50;
+scene.add(floor);
+
+/* SPAWNS */
+setInterval(spawnObstacle,1200);
+setInterval(spawnCoin,1400);
+
+}
+
+/* =====================
+   CONTROLS
+===================== */
+
+function left(){
+lane=Math.max(0,lane-1);
+player.position.x=lanes[lane];
+}
+
+function right(){
+lane=Math.min(2,lane+1);
+player.position.x=lanes[lane];
+}
+
+function jump(){
+if(player.position.y>0.5)return;
+player.position.y=1.5;
+setTimeout(()=>player.position.y=0.5,300);
+}
+
+/* =====================
+   OBSTACLES
+===================== */
+
+function spawnObstacle(){
+if(!running)return;
+
+let o=new THREE.Mesh(
+new THREE.BoxGeometry(1,1,1),
+new THREE.MeshStandardMaterial({color:"red"})
+);
+
+o.position.x=lanes[Math.floor(Math.random()*3)];
+o.position.z=-30;
+o.position.y=0.5;
+
+scene.add(o);
+obstacles.push(o);
+}
+
+/* =====================
+   COINS
+===================== */
+
+function spawnCoin(){
+if(!running)return;
+
+let c=new THREE.Mesh(
+new THREE.SphereGeometry(0.3,10,10),
+new THREE.MeshStandardMaterial({color:"gold"})
+);
+
+c.position.x=lanes[Math.floor(Math.random()*3)];
+c.position.z=-30;
+c.position.y=1;
+
+scene.add(c);
+coins.push(c);
+}
+
+/* =====================
+   COLLISION CHECK
+===================== */
+
+function isHit(a,b){
+return Math.abs(a.position.x-b.position.x)<0.8 &&
+       Math.abs(a.position.z-b.position.z)<1 &&
+       player.position.y<1;
+}
+
+/* =====================
+   GAME LOOP
+===================== */
+
+function animate(){
+requestAnimationFrame(animate);
+
+if(!running){
+renderer.render(scene,camera);
+return;
+}
+
+/* MOVE OBJECTS */
+for(let i=0;i<obstacles.length;i++){
+obstacles[i].position.z+=0.18;
+
+/* 💥 HIT OBSTACLE */
+if(isHit(player,obstacles[i])){
+gameOver();
+}
+
+/* cleanup */
+if(obstacles[i].position.z>5){
+scene.remove(obstacles[i]);
+obstacles.splice(i,1);
+i--;
+}
+}
+
+/* COINS */
+for(let i=0;i<coins.length;i++){
+coins[i].position.z+=0.18;
+
+/* 🪙 COLLECT COIN */
+if(isHit(player,coins[i])){
+coinCount++;
+scene.remove(coins[i]);
+coins.splice(i,1);
+i--;
+}
+
+/* cleanup */
+if(coins[i] && coins[i].position.z>5){
+scene.remove(coins[i]);
+coins.splice(i,1);
+i--;
+}
+}
+
+/* SCORE */
+score++;
+
+document.getElementById("hud").innerHTML=
+"Score: "+score+" | Coins: "+coinCount;
+
+/* RENDER */
+renderer.render(scene,camera);
+}
+
+/* =====================
+   GAME OVER
+===================== */
+
+function gameOver(){
+running=false;
+document.getElementById("gameOver").style.display="flex";
+}
+
+/* =====================
+   RESTART
+===================== */
+
+function restart(){
+location.reload();
+}
+
+</script>
+
+</body>
+</html>
